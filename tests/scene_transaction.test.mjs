@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {SceneTransaction} from '../lib/scene_transaction.mjs';
+const op=(kind,id,parent=null,text='')=>({kind,id,parent,text});
+const req=(revision,ops, extra={})=>({scene:9,actor:2,revision,bytes:128,ops,...extra});
+test('valid create and update increment one revision per complete batch',()=>{
+  const m=new SceneTransaction(9,2);
+  assert.deepEqual(m.apply(req(0,[op('create',1,null,'hello')])),
+    {revision:1,nodeCount:1});
+  assert.deepEqual(m.apply(req(1,[op('update',1,null,'goodbye')])),
+    {revision:2,nodeCount:1});
+});
+test('invalid final operation rolls back all earlier operations',()=>{
+  const m=new SceneTransaction(9,2);
+  const before=m.snapshot();
+  assert.throws(()=>m.apply(req(0,[op('create',1),op('delete',42)])));
+  assert.deepEqual(m.snapshot(),before);
+});
+test('reject cross-scene, cross-actor, stale revision, quotas and duplicate ids',()=>{
+  for(const changes of [
+    {scene:10},{actor:3},{revision:1},{bytes:65537},{bytes:0},
+  ]) assert.throws(()=>new SceneTransaction(9,2).apply(req(0,[op('create',1)],changes)));
+  assert.throws(()=>new SceneTransaction(9,2).apply(
+    req(0,[op('create',1),op('create',1)])));
+  assert.throws(()=>new SceneTransaction(9,2).apply(req(0,[])));
+  assert.throws(()=>new SceneTransaction(9,2).apply(
+    req(0,Array.from({length:257},(_,i)=>op('create',i+1)))));
+});
+test('reject cyclic ancestry, dangling parents and invalid deletes',()=>{
+  assert.throws(()=>new SceneTransaction(9,2).apply(
+    req(0,[op('create',1,2),op('create',2,1)])));
+  assert.throws(()=>new SceneTransaction(9,2).apply(req(0,[op('create',1,4)])));
+  const m=new SceneTransaction(9,2);
+  m.apply(req(0,[op('create',1)]));
+  assert.throws(()=>m.apply(req(1,[op('delete',1,null,'bad')])));
+});
+test('closed scenes deny all further commits',()=>{
+  const m=new SceneTransaction(9,2);
+  m.close();
+  assert.throws(()=>m.apply(req(0,[op('create',1)])),/closed/);
+});
+test('accessors and inherited fields cannot make authorization decisions',()=>{
+  const m=new SceneTransaction(9,2); let calls=0;
+  const q=req(0,[op('create',1)]);
+  Object.defineProperty(q,'actor',{enumerable:true,get(){calls++;return 2;}});
+  assert.throws(()=>m.apply(q),/accessor/);
+  assert.equal(calls,0);
+  assert.throws(()=>m.apply(Object.create(req(0,[op('create',1)]))));
+});

@@ -1,0 +1,14 @@
+name: AttoXP UI host transaction reference
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  ui-host-model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute data-only host reference tests (not guest)
+        run: node --test tests/*.test.mjs

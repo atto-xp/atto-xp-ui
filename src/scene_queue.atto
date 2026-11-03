@@ -1,0 +1,24 @@
+// Data-only UI event queue admission reference, not a native dispatcher.
+define module scene_queue as
+  pub fnc has_room(int pending_events, int queue_capacity,
+                   int message_bytes, int max_message_bytes,
+                   bool generation_current, bool scene_active): bool {
+    return pending_events >= 0 && queue_capacity > 0 &&
+      pending_events < queue_capacity && message_bytes > 0 &&
+      message_bytes <= max_message_bytes &&
+      generation_current && scene_active;
+  }
+  pub fnc revision_is_current(int expected_revision,
+                              int actual_revision): bool {
+    return expected_revision >= 0 && actual_revision >= 0 &&
+      expected_revision == actual_revision;
+  }
+  pub fnc self_check(): bool {
+    return has_room(0,64,8,4096,true,true) &&
+      !has_room(64,64,8,4096,true,true) &&
+      !has_room(0,64,8,4096,true,false) &&
+      !has_room(0,64,8192,4096,true,true) &&
+      revision_is_current(3,3) &&
+      !revision_is_current(2,3);
+  }
+end
