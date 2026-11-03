@@ -13,3 +13,10 @@ require quarantine because UIKit/Android View operations cannot always roll
 back atomically. Event dispatch must be bounded and asynchronous.
 
 `node --test` is host-model evidence, not a `.atto` compiler test.
+
+The M1 follow-up also checks dense data-only operation arrays before
+reading elements, rejects unpaired Unicode surrogate strings and compares the
+claimed byte budget against the actual JSON-encoded operation length. This
+prevents under-reported guest byte quotas and accessor-triggered reentrancy
+in the host model. Native adapters must use an independently parsed bounded
+wire format rather than trusting these JavaScript objects.

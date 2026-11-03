@@ -47,3 +47,20 @@ test('accessors and inherited fields cannot make authorization decisions',()=>{
   assert.equal(calls,0);
   assert.throws(()=>m.apply(Object.create(req(0,[op('create',1)]))));
 });
+
+test('under-reported encoded bytes and invalid surrogate strings rejected',()=>{
+  const m=new SceneTransaction(9,2);
+  assert.throws(()=>m.apply(req(0,[op('create',1,null,'hello')],{bytes:1})),
+    /under-reported/);
+  assert.throws(()=>m.apply(req(0,[op('create',1,null,'\uD800')])),/text quota/);
+  assert.equal(m.snapshot().revision,0);
+});
+test('operation-array getters or holes are denied before evaluation',()=>{
+  const m=new SceneTransaction(9,2);
+  const ops=[op('create',1)]; let invoked=0;
+  Object.defineProperty(ops,0,{enumerable:true,configurable:true,
+    get(){invoked++;return op('create',1);}});
+  assert.throws(()=>m.apply(req(0,ops)),/array accessor/);
+  assert.equal(invoked,0);
+  assert.throws(()=>m.apply(req(0,new Array(1))),/array accessor or hole/);
+});
