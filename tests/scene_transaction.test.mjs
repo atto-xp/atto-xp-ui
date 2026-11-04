@@ -105,7 +105,7 @@ test('256 deterministic mutation/rejection cycles preserve all-or-nothing revisi
     const id=index+1;
     const before=m.snapshot();
     const doomed=[op('create',id,null,'v'+id),op('delete',1000000)];
-    assert.throws(()=>m.apply(req(index,doomed,{bytes:1024})),/missing node/);
+    assert.throws(()=>m.apply(req(index,doomed,{bytes:1024})),/invalid delete/);
     assert.deepEqual(m.snapshot(),before);
     const result=m.apply(req(index,[op('create',id,null,'v'+id)],{bytes:1024}));
     assert.deepEqual(result,{revision:index+1,nodeCount:index+1});
