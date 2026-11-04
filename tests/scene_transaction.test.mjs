@@ -98,3 +98,19 @@ test('NUL, ESC and data-only field-name delimiter tricks fail closed',()=>{
   assert.throws(()=>m.apply(req(0,[evil])),/wrong fields/);
   assert.deepEqual(m.snapshot(),before);
 });
+
+test('256 deterministic mutation/rejection cycles preserve all-or-nothing revisions',()=>{
+  const m=new SceneTransaction(9,2);
+  for(let index=0;index<256;index++){
+    const id=index+1;
+    const before=m.snapshot();
+    const doomed=[op('create',id,null,'v'+id),op('delete',1000000)];
+    assert.throws(()=>m.apply(req(index,doomed,{bytes:1024})),/missing node/);
+    assert.deepEqual(m.snapshot(),before);
+    const result=m.apply(req(index,[op('create',id,null,'v'+id)],{bytes:1024}));
+    assert.deepEqual(result,{revision:index+1,nodeCount:index+1});
+    assert.equal(m.snapshot().nodes.at(-1).text,'v'+id);
+  }
+  assert.equal(m.snapshot().revision,256);
+  assert.equal(m.snapshot().nodes.length,256);
+});
