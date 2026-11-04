@@ -2,7 +2,8 @@
 
 AttoLang declarative UI state and transaction model.
 
-**Status:** M0 seed; not a working platform or verified compiler-backed guest.
+**Status:** `src/ui.atto` is the vocabulary real apps import, tested in compiled form with `make test`. The other sources here remain reference models.
+
 
 ## Scope
 
@@ -19,7 +20,7 @@ Build a smallest counter view with full batch validation, cross-scene denial, ro
 ## Project conventions
 
 - Language: **AttoLang**, source extension `.atto`. Legacy `.ores` and older repository naming remain compatibility concerns outside this seed.
-- Current status: **M0 SOURCE-ONLY / NOT IMPLEMENTED**. Source predicates are reference oracles, not native enforcement, a compiler pass or working UI framework.
+- Status per target, and what is not done: [STATUS.md](https://github.com/atto-xp/atto-xp-docs/blob/main/docs/STATUS.md). `.atto` files under `src/` are still pure policy references unless stated otherwise.
 - Every native mutation must execute on the platform UI thread, after fresh lifecycle/ownership and relevant permission checks. Messages carry serializable values only, never native views or functions.
 - Evidence classes are separate: source/host reference, ABI link, compiler-produced guest, simulator/emulator, and physical device. Zero-step CI is `NOT_EXECUTED`.
 
