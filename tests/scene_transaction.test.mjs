@@ -91,8 +91,8 @@ test('wire rejects spoofed owner, duplicate keys and malformed UTF-8',()=>{
 test('NUL, ESC and data-only field-name delimiter tricks fail closed',()=>{
   const m=new SceneTransaction(9,2);
   const before=m.snapshot();
-  assert.throws(()=>m.apply(req(0,[op('create',1,null,'hi\\u0000evil')])),/text quota/);
-  assert.throws(()=>m.apply(req(0,[op('create',1,null,'\\u001b[31m')])),/text quota/);
+  assert.throws(()=>m.apply(req(0,[op('create',1,null,'hi'+String.fromCharCode(0)+'evil')])),/text quota/);
+  assert.throws(()=>m.apply(req(0,[op('create',1,null,String.fromCharCode(27)+'[31m')])),/text quota/);
   // Joining property names with separators is not a safe exact-key check.
   const evil={['id|kind']:1,parent:null,text:'a'};
   assert.throws(()=>m.apply(req(0,[evil])),/wrong fields/);
