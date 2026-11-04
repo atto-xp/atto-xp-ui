@@ -1,0 +1,21 @@
+// Source-level AttoXP 5-byte counter wire admission reference.
+define module counter_wire_policy as
+  pub fnc valid_shape(int bytes, int operations): bool {
+    return operations >= 1 && operations <= 256 &&
+      bytes == operations * 5;
+  }
+  pub fnc valid_opcode(int opcode, int operand): bool {
+    return opcode == 1 || opcode == 2 ||
+      (opcode == 3 && operand == 0);
+  }
+  pub fnc self_check(): bool {
+    return valid_shape(10,2) &&
+      !valid_shape(9,2) &&
+      valid_shape(1280,256) &&
+      !valid_shape(1285,257) &&
+      valid_opcode(1,40) &&
+      valid_opcode(3,0) &&
+      !valid_opcode(3,7) &&
+      !valid_opcode(99,0);
+  }
+end
