@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {SceneTransaction} from '../lib/scene_transaction.mjs';
+const op=(kind,id,parent=null,text='')=>({kind,id,parent,text});
+const req=(revision,ops, extra={})=>({scene:9,actor:2,revision,bytes:128,ops,...extra});
+test('valid create and update increment one revision per complete batch',()=>{
+  const m=new SceneTransaction(9,2);
+  assert.deepEqual(m.apply(req(0,[op('create',1,null,'hello')])),
+    {revision:1,nodeCount:1});
+  assert.deepEqual(m.apply(req(1,[op('update',1,null,'goodbye')])),
+    {revision:2,nodeCount:1});
+});
+test('invalid final operation rolls back all earlier operations',()=>{
+  const m=new SceneTransaction(9,2);
+  const before=m.snapshot();
+  assert.throws(()=>m.apply(req(0,[op('create',1),op('delete',42)])));
+  assert.deepEqual(m.snapshot(),before);
+});
+test('reject cross-scene, cross-actor, stale revision, quotas and duplicate ids',()=>{
+  for(const changes of [
+    {scene:10},{actor:3},{revision:1},{bytes:65537},{bytes:0},
+  ]) assert.throws(()=>new SceneTransaction(9,2).apply(req(0,[op('create',1)],changes)));
+  assert.throws(()=>new SceneTransaction(9,2).apply(
+    req(0,[op('create',1),op('create',1)])));
+  assert.throws(()=>new SceneTransaction(9,2).apply(req(0,[])));
+  assert.throws(()=>new SceneTransaction(9,2).apply(
+    req(0,Array.from({length:257},(_,i)=>op('create',i+1)))));
+});
+test('reject cyclic ancestry, dangling parents and invalid deletes',()=>{
+  assert.throws(()=>new SceneTransaction(9,2).apply(
+    req(0,[op('create',1,2),op('create',2,1)])));
+  assert.throws(()=>new SceneTransaction(9,2).apply(req(0,[op('create',1,4)])));
+  const m=new SceneTransaction(9,2);
+  m.apply(req(0,[op('create',1)]));
+  assert.throws(()=>m.apply(req(1,[op('delete',1,null,'bad')])));
+});
+test('closed scenes deny all further commits',()=>{
+  const m=new SceneTransaction(9,2);
+  m.close();
+  assert.throws(()=>m.apply(req(0,[op('create',1)])),/closed/);
+});
+test('accessors and inherited fields cannot make authorization decisions',()=>{
+  const m=new SceneTransaction(9,2); let calls=0;
+  const q=req(0,[op('create',1)]);
+  Object.defineProperty(q,'actor',{enumerable:true,get(){calls++;return 2;}});
+  assert.throws(()=>m.apply(q),/accessor/);
+  assert.equal(calls,0);
+  assert.throws(()=>m.apply(Object.create(req(0,[op('create',1)]))));
+});
+
+test('under-reported encoded bytes and invalid surrogate strings rejected',()=>{
+  const m=new SceneTransaction(9,2);
+  assert.throws(()=>m.apply(req(0,[op('create',1,null,'hello')],{bytes:1})),
+    /under-reported/);
+  assert.throws(()=>m.apply(req(0,[op('create',1,null,'\uD800')])),/text quota/);
+  assert.equal(m.snapshot().revision,0);
+});
+test('operation-array getters or holes are denied before evaluation',()=>{
+  const m=new SceneTransaction(9,2);
+  const ops=[op('create',1)]; let invoked=0;
+  Object.defineProperty(ops,0,{enumerable:true,configurable:true,
+    get(){invoked++;return op('create',1);}});
+  assert.throws(()=>m.apply(req(0,ops)),/array accessor/);
+  assert.equal(invoked,0);
+  assert.throws(()=>m.apply(req(0,new Array(1))),/array accessor or hole/);
+});
+
+test('canonical byte wire commits real transactions with trusted actor identity',()=>{
+  const m=new SceneTransaction(9,2);
+  const wire=Buffer.from(JSON.stringify({revision:0,
+    ops:[op('create',1,null,'hello')]}),'utf8');
+  assert.deepEqual(m.applyWire(wire),{revision:1,nodeCount:1});
+  assert.equal(m.snapshot().nodes[0].text,'hello');
+});
+test('wire rejects spoofed owner, duplicate keys and malformed UTF-8',()=>{
+  const m=new SceneTransaction(9,2);
+  const cases=[
+    Buffer.from('{"revision":0,"ops":[],"scene":999}'),
+    Buffer.from('{"revision":0,"revision":1,"ops":[]}'),
+    Buffer.from(' {"revision":0,"ops":[]}'),
+    Buffer.from([0xc3,0x28]),
+    Buffer.alloc(65537),
+    Buffer.from('{"revision":0,"ops":[]}\n')
+  ];
+  for(const bytes of cases) {
+    assert.throws(()=>m.applyWire(bytes));
+    assert.equal(m.snapshot().revision,0);
+  }
+});
+
+test('NUL, ESC and data-only field-name delimiter tricks fail closed',()=>{
+  const m=new SceneTransaction(9,2);
+  const before=m.snapshot();
+  assert.throws(()=>m.apply(req(0,[op('create',1,null,'hi'+String.fromCharCode(0)+'evil')])),/text quota/);
+  assert.throws(()=>m.apply(req(0,[op('create',1,null,String.fromCharCode(27)+'[31m')])),/text quota/);
+  // Joining property names with separators is not a safe exact-key check.
+  const evil={['id|kind']:1,parent:null,text:'a'};
+  assert.throws(()=>m.apply(req(0,[evil])),/wrong fields/);
+  assert.deepEqual(m.snapshot(),before);
+});
