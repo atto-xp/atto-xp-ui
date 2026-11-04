@@ -18,3 +18,5 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Execute data-only host reference tests (not guest)
         run: node --test tests/*.test.mjs
+      - name: Compiled ui.atto against printf
+        run: make test

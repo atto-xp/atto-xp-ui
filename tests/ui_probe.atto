@@ -1,0 +1,9 @@
+// Exposes ui.atto's public functions as plain symbols for tests/ui_test.c.
+import module ui from "../src/ui";
+pub fnc probe_column(): int { return ui.column(); }
+pub fnc probe_row(): int { return ui.row(); }
+pub fnc probe_text(): int { return ui.text(); }
+pub fnc probe_button(): int { return ui.button(); }
+pub fnc probe_root_parent(): int { return ui.root_parent(); }
+pub fnc probe_dec_len(int v): int { return ui.dec_len(v); }
+pub fnc probe_dec_byte(int v, int pos): int { return ui.dec_byte(v, pos); }
