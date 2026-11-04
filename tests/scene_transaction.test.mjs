@@ -114,3 +114,28 @@ test('256 deterministic mutation/rejection cycles preserve all-or-nothing revisi
   assert.equal(m.snapshot().revision,256);
   assert.equal(m.snapshot().nodes.length,256);
 });
+
+test('inherited toJSON hooks cannot forge byte-size admission or execute getters',()=>{
+  const m=new SceneTransaction(9,2);
+  const prior=m.snapshot();
+  const cases=[Object.prototype,Array.prototype,String.prototype,Number.prototype];
+  for(const proto of cases) {
+    const previous=Object.getOwnPropertyDescriptor(proto,'toJSON');
+    let evaluated=0;
+    Object.defineProperty(proto,'toJSON',{configurable:true,get(){
+      evaluated++;
+      return ()=>[];
+    }});
+    try {
+      assert.throws(()=>m.apply(req(0,[op('create',1,null,'valid')],{bytes:1})),
+        /inherited JSON hooks forbidden/);
+      assert.throws(()=>m.applyWire(Buffer.from('{"revision":0,"ops":[]}')),
+        /inherited JSON hooks forbidden/);
+      assert.equal(evaluated,0);
+      assert.deepEqual(m.snapshot(),prior);
+    } finally {
+      if(previous) Object.defineProperty(proto,'toJSON',previous);
+      else delete proto.toJSON;
+    }
+  }
+});
