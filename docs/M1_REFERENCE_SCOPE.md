@@ -20,3 +20,12 @@ claimed byte budget against the actual JSON-encoded operation length. This
 prevents under-reported guest byte quotas and accessor-triggered reentrancy
 in the host model. Native adapters must use an independently parsed bounded
 wire format rather than trusting these JavaScript objects.
+
+### Data-only wire entrypoint
+
+`SceneTransaction.applyWire(Uint8Array)` now actually parses UTF-8 bytes,
+rejects duplicate/ambiguous JSON and forbidden fields, and derives scene
+and actor authority from the trusted host-owned instance, never from
+attacker-controlled wire fields. It then invokes the fully validating
+transaction engine. It is still a single-threaded Node reference and not a
+native view renderer or an actor authentication service.

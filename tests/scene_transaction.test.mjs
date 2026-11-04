@@ -64,3 +64,26 @@ test('operation-array getters or holes are denied before evaluation',()=>{
   assert.equal(invoked,0);
   assert.throws(()=>m.apply(req(0,new Array(1))),/array accessor or hole/);
 });
+
+test('canonical byte wire commits real transactions with trusted actor identity',()=>{
+  const m=new SceneTransaction(9,2);
+  const wire=Buffer.from(JSON.stringify({revision:0,
+    ops:[op('create',1,null,'hello')]}),'utf8');
+  assert.deepEqual(m.applyWire(wire),{revision:1,nodeCount:1});
+  assert.equal(m.snapshot().nodes[0].text,'hello');
+});
+test('wire rejects spoofed owner, duplicate keys and malformed UTF-8',()=>{
+  const m=new SceneTransaction(9,2);
+  const cases=[
+    Buffer.from('{"revision":0,"ops":[],"scene":999}'),
+    Buffer.from('{"revision":0,"revision":1,"ops":[]}'),
+    Buffer.from(' {"revision":0,"ops":[]}'),
+    Buffer.from([0xc3,0x28]),
+    Buffer.alloc(65537),
+    Buffer.from('{"revision":0,"ops":[]}\n')
+  ];
+  for(const bytes of cases) {
+    assert.throws(()=>m.applyWire(bytes));
+    assert.equal(m.snapshot().revision,0);
+  }
+});
