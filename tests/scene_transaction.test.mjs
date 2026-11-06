@@ -179,3 +179,16 @@ test('request/operation and byte buffer proxies fail before their traps run',()=
   assert.equal(invoked,0);
   assert.equal(m.snapshot().revision,0);
 });
+
+
+test('proxied operation arrays fail before any length or iterator trap',()=>{
+  const m=new SceneTransaction(9,2);
+  let called=0;
+  const operations=new Proxy([op('create',1)],{
+    get(){called++;throw Error('trap evaluated');},
+    getPrototypeOf(){called++;throw Error('trap evaluated');}
+  });
+  assert.throws(()=>m.apply(req(0,operations)),/op quota/);
+  assert.equal(called,0);
+  assert.equal(m.snapshot().revision,0);
+});
