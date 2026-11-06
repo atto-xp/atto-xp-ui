@@ -1,0 +1,36 @@
+name: AttoXP Z3 scene atomicity (abstract model)
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  z3-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify exact source head
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Install signed Ubuntu Z3 package
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends z3
+          z3 --version
+      - name: Check four UNSAT obligations and SAT negative control
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$(z3 -smt2 formal/scene_atomicity.smt2)"
+          expected="$(printf 'unsat\nunsat\nunsat\nunsat\nsat')"
+          if [[ "$result" != "$expected" ]]; then
+            printf 'Expected:\n%s\nActual:\n%s\n' "$expected" "$result" >&2
+            exit 1
+          fi
+          echo "Z3 safety model PASS (4 UNSAT, 1 SAT mutant); NOT guest/device proof"
