@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SceneTransaction} from '../lib/scene_transaction.mjs';
+import {SceneTransaction,MAX_SCENE_REVISION,can_advance_scene_revision} from '../lib/scene_transaction.mjs';
+import {readFileSync} from 'node:fs';
 const op=(kind,id,parent=null,text='')=>({kind,id,parent,text});
 const req=(revision,ops, extra={})=>({scene:9,actor:2,revision,bytes:128,ops,...extra});
 test('valid create and update increment one revision per complete batch',()=>{
@@ -138,4 +139,43 @@ test('inherited toJSON hooks cannot forge byte-size admission or execute getters
       else delete proto.toJSON;
     }
   }
+});
+
+
+test('host revision ceiling agrees with AttoLang policy source',()=>{
+  const policy=readFileSync(new URL('../src/transaction_policy.atto',import.meta.url),'utf8');
+  assert.match(policy,/revision < 2147483646/);
+  assert.equal(MAX_SCENE_REVISION,2147483646);
+  assert.equal(can_advance_scene_revision(MAX_SCENE_REVISION-1),true);
+  for(const n of [-1,MAX_SCENE_REVISION,MAX_SCENE_REVISION+1,Number.MAX_SAFE_INTEGER])
+    assert.equal(can_advance_scene_revision(n),false);
+});
+
+test('array subclass toJSON hooks cannot run during transaction byte admission',()=>{
+  let called=0;
+  class MutantArray extends Array {
+    get toJSON() { called++; return ()=>[]; }
+  }
+  const ops=new MutantArray();
+  ops.push(op('create',1,null,'hello'));
+  const m=new SceneTransaction(9,2);
+  assert.throws(()=>m.apply(req(0,ops)),/array prototype forbidden/);
+  assert.equal(called,0);
+  assert.equal(m.snapshot().revision,0);
+});
+
+test('request/operation and byte buffer proxies fail before their traps run',()=>{
+  const m=new SceneTransaction(9,2);
+  let invoked=0;
+  const trap={get(){invoked++;throw Error('executed');},
+    getPrototypeOf(){invoked++;throw Error('executed');},
+    ownKeys(){invoked++;throw Error('executed');}};
+  const q=new Proxy(req(0,[op('create',1)]),trap);
+  assert.throws(()=>m.apply(q),/object required/);
+  const mutated=req(0,[new Proxy(op('create',1),trap)]);
+  assert.throws(()=>m.apply(mutated),/object required/);
+  const forgedWire=new Proxy(Buffer.from('{}'),trap);
+  assert.throws(()=>m.applyWire(forgedWire),/wire quota/);
+  assert.equal(invoked,0);
+  assert.equal(m.snapshot().revision,0);
 });
