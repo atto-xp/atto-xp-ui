@@ -20,5 +20,7 @@ jobs:
         run: node --test tests/*.test.mjs
       - name: Negative controls - production closure, termination, grant and revision guards
         run: node scripts/verify_scene_mutants.mjs
+      - name: Check bounded host transition refinement and mutated production guards
+        run: node formal/scene_transaction_model_check.mjs
       - name: Compiled ui.atto against printf
         run: make test
