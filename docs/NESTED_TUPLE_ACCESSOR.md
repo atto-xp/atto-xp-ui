@@ -16,3 +16,17 @@ restore accessor access and requires a named counterexample.
 
 Evidence: real JS host encoder only. Not an official .atto compiler,
 native UI renderer, or actor authority enforcement.
+
+## Proxy trap admission and randomized wire corpus
+
+Ordinary descriptor validation can still invoke malicious Proxy traps while
+checking array length, prototypes, ownKeys, or property descriptors. The
+Node-only host encoder now uses `node:util.types.isProxy` to deny both
+outer operation lists and inner two-cell tuples before touching properties.
+Tests verify that four trap types and revoked proxies never execute guest
+code. A real-source mutation removing the outer Proxy gate must cause a
+named observed trap counterexample. A deterministic 256-seed corpus checks
+mixed ADD/SET/RESET operations, their native five-byte encoding, exact
+expected values, replay denial and atomic rejection of a corrupted final
+operation. These are HOST-only checks; Node Proxy introspection is not a
+portable .atto runtime contract or an actor isolation proof.
