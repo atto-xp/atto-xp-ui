@@ -149,3 +149,46 @@ test('deterministic 256-seed bounded wire differential and last-op rollback corp
     assert.deepEqual(model.snapshot(),before);
   }
 });
+
+test('counter wire submits direct typed arrays without reading hostile accessors',()=>{
+  const bytes=new Uint8Array(encodeCounterOps([[1,42]]));
+  let reads=0;
+  for(const key of ['byteLength','buffer','byteOffset',Symbol.iterator]){
+    Object.defineProperty(bytes,key,{configurable:true,get(){
+      reads++; throw Error('INTRINSIC_BYTE_ACCESSOR_BYPASSED');
+    }});
+  }
+  const model=new CounterWire();
+  assert.equal(model.submit(bytes,0,1).value,42);
+  assert.equal(reads,0,'caller accessor ran during wire validation');
+});
+
+test('counter wire rejects proxies and revoked buffers before property traps',()=>{
+  const data=encodeCounterOps([[1,42]]);
+  for(const trap of ['getPrototypeOf','get','getOwnPropertyDescriptor']){
+    let hits=0;
+    const proxy=new Proxy(new Uint8Array(data),{[trap](){hits++;throw Error('PROXY_BYTE_TRAP');}});
+    const m=new CounterWire();
+    assert.throws(()=>m.submit(proxy,0,1),/proxy byte input denied/);
+    assert.equal(hits,0);
+    assert.equal(m.snapshot().revision,0);
+  }
+  const revoked=Proxy.revocable(new Uint8Array(data),{});
+  revoked.revoke();
+  assert.throws(()=>new CounterWire().submit(revoked.proxy,0,1),/proxy byte input denied/);
+});
+
+test('rejects foreign typed-array kinds, subclasses and shared input storage',()=>{
+  const bytes=encodeCounterOps([[1,42]]);
+  assert.throws(()=>new CounterWire().submit(new Int8Array(bytes),0,1),/unsupported typed-array subclass/);
+  class GuestBytes extends Uint8Array {}
+  assert.throws(()=>new CounterWire().submit(new GuestBytes(bytes),0,1),/unsupported typed-array subclass/);
+  if(typeof SharedArrayBuffer!=='undefined'){
+    const mem=new SharedArrayBuffer(bytes.length);
+    new Uint8Array(mem).set(bytes);
+    assert.throws(()=>new CounterWire().submit(new Uint8Array(mem),0,1),/shared byte storage denied/);
+  }
+  const padded=new Uint8Array(bytes.length+6);
+  padded.set(bytes,3);
+  assert.equal(new CounterWire().submit(padded.subarray(3,3+bytes.length),0,1).value,42);
+});

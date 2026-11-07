@@ -30,3 +30,21 @@ mixed ADD/SET/RESET operations, their native five-byte encoding, exact
 expected values, replay denial and atomic rejection of a corrupted final
 operation. These are HOST-only checks; Node Proxy introspection is not a
 portable .atto runtime contract or an actor isolation proof.
+
+
+## Counter input buffer brand and intrinsic snapshot gate
+
+The `CounterWire.submit` host model formerly used `instanceof
+Uint8Array` and directly accessed `input.byteLength` before copying.
+A proxied buffer could execute a `getPrototypeOf` trap during
+`instanceof`; an ordinary Uint8Array instance could override
+`byteLength` with an accessor. The new gate rejects Proxies before
+property inspection, admits only real Uint8Array/Buffer base instances,
+uses intrinsic TypedArray getters, rejects SharedArrayBuffer backing,
+and copies a fresh ordinary byte view before parsing.
+
+Additional tests cover revoked buffer proxies, getter-backed instances,
+subclasses and foreign typed arrays, SharedArrayBuffer input, valid
+nonzero-offset views and a deliberately weakened source mutation of the
+intrinsic length getter. This is *host JavaScript* byte admission only;
+it is not official AttoLang guest compiler or native ABI evidence.
