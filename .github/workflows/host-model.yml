@@ -18,5 +18,28 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Execute data-only host reference tests (not guest)
         run: node --test tests/*.test.mjs
+      - name: Negative control - removing real scene closure guard must fail refinement
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path=Path('lib/scene_transaction.mjs')
+          source=path.read_text()
+          needle="    if (this.#closed) fail('closed');"
+          assert source.count(needle)==1,'production closure guard moved'
+          path.write_text(source.replace(needle,"    if (false) fail('closed');",1))
+          PY
+          set +e
+          timeout 60s node --test tests/scene_production_refinement.test.mjs > /tmp/scene-mutant.log 2>&1
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ] || [ "$status" -eq 124 ]; then
+            cat /tmp/scene-mutant.log >&2
+            echo 'ERROR: a broken production scene closure guard was not detected' >&2
+            exit 1
+          fi
+          grep -F 'not ok' /tmp/scene-mutant.log
+          git show HEAD:lib/scene_transaction.mjs > lib/scene_transaction.mjs
       - name: Compiled ui.atto against printf
         run: make test
