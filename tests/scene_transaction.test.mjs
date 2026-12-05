@@ -35,6 +35,31 @@ test('reject cyclic ancestry, dangling parents and invalid deletes',()=>{
   m.apply(req(0,[op('create',1)]));
   assert.throws(()=>m.apply(req(1,[op('delete',1,null,'bad')])));
 });
+test('queued events are fenced by trusted owner, current revision and closure',()=>{
+  const m=new SceneTransaction(9,2);
+  const event={scene:9,actor:2,revision:0,actorCapability:true};
+  assert.equal(m.admitEvent(event),true);
+  assert.equal(m.admitEvent({...event,actorCapability:false}),false);
+  assert.equal(m.admitEvent({...event,actor:3}),false);
+  assert.equal(m.admitEvent({...event,scene:8}),false);
+  assert.equal(m.admitEvent({...event,revision:-1}),false);
+  m.apply(req(0,[op('create',1)]));
+  assert.equal(m.admitEvent(event),false);
+  assert.equal(m.admitEvent({...event,revision:1}),true);
+  let evaluated=0;
+  const forged={...event,revision:1};
+  Object.defineProperty(forged,'actorCapability',{enumerable:true,
+    get(){evaluated++;return true;}});
+  assert.throws(()=>m.admitEvent(forged),/accessor/);
+  assert.equal(evaluated,0);
+  const proxy=new Proxy(event,{ownKeys(){evaluated++;throw Error('trap');}});
+  assert.throws(()=>m.admitEvent(proxy),/object required/);
+  const hidden={...event,revision:1,[Symbol('hidden')]:true};
+  assert.throws(()=>m.admitEvent(hidden),/wrong fields/);
+  assert.equal(evaluated,0);
+  m.close();
+  assert.equal(m.admitEvent({...event,revision:1}),false);
+});
 test('closed scenes deny all further commits',()=>{
   const m=new SceneTransaction(9,2);
   m.close();
