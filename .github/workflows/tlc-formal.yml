@@ -28,15 +28,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          src = Path('formal/SceneAtomicity.tla').read_text()
-          before = "  /\\ ~closed\n  /\\ ~present"
-          after = "  /\\ ~present"
-          assert src.count(before) == 1, 'mutant anchor changed'
-          src = src.replace('MODULE SceneAtomicity', 'MODULE SceneAtomicityMutant', 1).replace(before, after, 1)
-          Path('formal/SceneAtomicityMutant.tla').write_text(src)
-          PY
+          rustc --edition=2021 -D warnings --test tools/scene_tlc_mutation.rs -o "$RUNNER_TEMP/scene_mutation_tests"
+          "$RUNNER_TEMP/scene_mutation_tests"
+          rustc --edition=2021 -D warnings tools/scene_tlc_mutation.rs -o "$RUNNER_TEMP/scene_mutation"
+          "$RUNNER_TEMP/scene_mutation"
           if java -Xmx1g -jar /tmp/tla2tools.jar -workers 1 -config formal/SceneAtomicity.cfg formal/SceneAtomicityMutant.tla > /tmp/tlc-mutant.log 2>&1; then
             echo 'ERROR: broken model passed TLC' >&2
             exit 1
