@@ -18,5 +18,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Execute data-only host reference tests (not guest)
         run: node --test tests/*.test.mjs
+      - name: Negative controls - production closure, termination, grant and revision guards
+        run: node scripts/verify_scene_mutants.mjs
       - name: Compiled ui.atto against printf
         run: make test
