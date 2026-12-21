@@ -43,3 +43,56 @@ test('dense data-only operation array rejects getter and sparse input',()=>{
  assert.equal(invoked,0);
  assert.throws(()=>encodeCounterOps(new Array(1)),/operation/);
 });
+
+test('operation encoder rejects proxy tuples, accessors, extras and hidden symbols',()=>{
+  let traps=0;
+  const trap={get(){traps++;throw Error('get trap');},
+    getPrototypeOf(){traps++;throw Error('prototype trap');},
+    ownKeys(){traps++;throw Error('ownKeys trap');}};
+  assert.throws(()=>encodeCounterOps(new Proxy([[1,1]],trap)),/operation/);
+  assert.throws(()=>encodeCounterOps([new Proxy([1,1],trap)]),/operation/);
+  assert.equal(traps,0);
+  let called=0;const accessor=[[1,1]];
+  Object.defineProperty(accessor[0],0,{enumerable:true,configurable:true,
+    get(){called++;return 1;}});
+  assert.throws(()=>encodeCounterOps(accessor),/operation/);
+  assert.equal(called,0);
+  const extra=[[1,1]];extra[0].extra=true;
+  assert.throws(()=>encodeCounterOps(extra),/operation/);
+  const hidden=[[1,1]];hidden[Symbol('hidden')]=1;
+  assert.throws(()=>encodeCounterOps(hidden),/operation/);
+});
+
+test('submit rejects subclass, expando and shadowed byte views without traps',()=>{
+  const m=new CounterWire();
+  class Bytes extends Uint8Array {}
+  assert.throws(()=>m.submit(new Bytes(encodeCounterOps([[1,1]])),0,1),/invalid byte/);
+  let calls=0;const shadow=encodeCounterOps([[1,1]]);
+  Object.defineProperty(shadow,'byteLength',{enumerable:false,configurable:true,
+    get(){calls++;return 5;}});
+  assert.throws(()=>m.submit(shadow,0,1),/invalid byte/);
+  assert.equal(calls,0);
+  const extended=encodeCounterOps([[1,1]]);extended.extra=1;
+  assert.throws(()=>m.submit(extended,0,1),/invalid byte/);
+  let traps=0;
+  const proxied=new Proxy(encodeCounterOps([[1,1]]),{
+    get(){traps++;throw Error('get trap');},
+    getPrototypeOf(){traps++;throw Error('prototype trap');},
+    ownKeys(){traps++;throw Error('ownKeys trap');}
+  });
+  assert.throws(()=>m.submit(proxied,0,1),/invalid byte/);
+  assert.equal(traps,0);
+  assert.equal(m.snapshot().revision,0);
+  assert.equal(m.submit(encodeCounterOps([[1,1]]),0,1).value,1);
+});
+
+test('non-enumerable wire operation entries and tuple operands are rejected',()=>{
+  const hidden=[ [1,1] ];
+  Object.defineProperty(hidden,0,{value:hidden[0],enumerable:false,
+    writable:true,configurable:true});
+  assert.throws(()=>encodeCounterOps(hidden),/sparse\/extended|operation/);
+  const tuple=[1,1];
+  Object.defineProperty(tuple,1,{value:1,enumerable:false,writable:true,configurable:true});
+  assert.throws(()=>encodeCounterOps([tuple]),/operation/);
+  assert.deepEqual(encodeCounterOps([[1,1]]), Buffer.from([1,1,0,0,0]));
+});
