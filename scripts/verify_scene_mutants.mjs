@@ -11,8 +11,8 @@ const cases=[
   ['apply_termination',apply,"  apply(request) {\n    if (this.#closed) fail('closed');",'rejected create-root-direct'],
   ['event_close',gate,'return !this.#actorTerminated &&','queued event admission'],
   ['event_termination',gate,'return !this.#closed &&','queued event admission'],
-  ['event_grant','event.actorCapability===true &&','true &&','queued event admission'],
-  ['event_revision','event.revision===this.#revision;','true;','queued event admission'],
+  ['event_grant',"field(fields,'actorCapability')===true &&",'true &&','queued event admission'],
+  ['event_revision',"field(fields,'revision')===this.#revision;",'true;','queued event admission'],
 ];
 try {
   for (const [name,needle,replacement,witness] of cases) {
@@ -22,7 +22,8 @@ try {
       {encoding:'utf8',timeout:60000,maxBuffer:2*1024*1024});
     assert.equal(run.error,undefined,'mutation process error '+name);
     const out=run.stdout+'\n'+run.stderr;
-    if (run.status!==1||!out.includes('not ok 1 - 38416 length-four real scene transactions')||
+    if (run.status!==1||!(out.includes('not ok 1 - 38416 length-four real scene transactions')||
+        out.includes('✖ 38416 length-four real scene transactions'))||
         !out.includes('ERR_ASSERTION')||!out.includes(witness)){
       console.error(out);
       throw Error('missing executed refinement counterexample '+name);

@@ -217,3 +217,47 @@ test('proxied operation arrays fail before any length or iterator trap',()=>{
   assert.equal(called,0);
   assert.equal(m.snapshot().revision,0);
 });
+
+test('operation lists with hidden symbols or extended fields reject before custom iterators',()=>{
+  const m=new SceneTransaction(9,2);let invoked=0;
+  const ops=[op('create',1)];
+  ops[Symbol.iterator]=function*(){invoked++;yield op('create',1);};
+  assert.throws(()=>m.apply(req(0,ops)),/unexpected array properties/);
+  assert.equal(invoked,0);
+  const extended=[op('create',1)];extended.secret=true;
+  assert.throws(()=>m.apply(req(0,extended)),/unexpected array properties/);
+  const hidden=op('create',1);hidden[Symbol('hidden')]=true;
+  assert.throws(()=>m.apply(req(0,[hidden])),/wrong fields/);
+  assert.equal(m.snapshot().revision,0);
+});
+
+test('wire byte views reject subclasses, expandos and shadowed length before getters',()=>{
+  const m=new SceneTransaction(9,2);
+  const valid=()=>Buffer.from(JSON.stringify({revision:0,
+    ops:[op('create',1,null,'ok')]}),'utf8');
+  class Bytes extends Uint8Array {}
+  assert.throws(()=>m.applyWire(new Bytes(valid())),/wire quota/);
+  let calls=0;const shadow=valid();
+  Object.defineProperty(shadow,'byteLength',{enumerable:false,configurable:true,
+    get(){calls++;return 1;}});
+  assert.throws(()=>m.applyWire(shadow),/wire quota/);
+  assert.equal(calls,0);
+  const extended=valid();extended.extra=1;
+  assert.throws(()=>m.applyWire(extended),/wire quota/);
+  assert.equal(m.snapshot().revision,0);
+  assert.deepEqual(m.applyWire(valid()),{revision:1,nodeCount:1});
+});
+
+test('non-enumerable operation entries and fields cannot bypass serialized byte quota',()=>{
+  const m=new SceneTransaction(9,2);
+  const hiddenOps=[op('create',1,null,'payload')];
+  Object.defineProperty(hiddenOps,0,{value:hiddenOps[0],enumerable:false,
+    writable:true,configurable:true});
+  assert.throws(()=>m.apply(req(0,hiddenOps,{bytes:1024})),/hidden entry|accessor/);
+  const hiddenField=op('create',1,null,'payload');
+  Object.defineProperty(hiddenField,'text',{value:'payload',enumerable:false});
+  assert.throws(()=>m.apply(req(0,[hiddenField],{bytes:1024})),
+    /accessor or hidden field/);
+  assert.equal(m.snapshot().revision,0);
+  assert.equal(m.apply(req(0,[op('create',1,null,'ok')],{bytes:1024})).revision,1);
+});
