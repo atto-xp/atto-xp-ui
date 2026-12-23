@@ -104,10 +104,10 @@ function explore(Ctor,depth) {
 // Exhaustive over the documented *bounded* alphabet, not arbitrary inputs.
 const checked=explore(SceneTransaction,4);
 assert.ok(checked>=16000,'insufficient bounded trace exploration');
-async function expectMutantKilled(from,to,name) {
-  assert.equal(mutationSource.split(from).length,2,
-    'reviewed production guard must occur exactly once: '+name);
-  const source=mutationSource.replace(from,to);
+async function expectMutantKilled(from,to,name,occurrences=1) {
+  assert.equal(mutationSource.split(from).length,occurrences+1,
+    'reviewed production guard must occur exactly '+occurrences+' times: '+name);
+  const source=mutationSource.split(from).join(to);
   const url='data:text/javascript;base64,'+Buffer.from(source).toString('base64');
   const {SceneTransaction:Mutated}=await import(url);
   let killed=false;
@@ -119,9 +119,9 @@ async function expectMutantKilled(from,to,name) {
   }
   assert.ok(killed,'source mutation survived: '+name);
 }
-await expectMutantKilled("if (this.#closed) fail('closed');",
-  "if (false) fail('closed');",'closed-scene-bypass');
-await expectMutantKilled('request.revision!==this.#revision',
+await expectMutantKilled("if (this.#closed || this.#actorTerminated) fail('closed');",
+  "if (false) fail('closed');",'closed-scene-bypass',2);
+await expectMutantKilled("field(req,'revision')!==this.#revision",
   'false','stale-revision-bypass');
 console.log(JSON.stringify({classification:'HOST_SOURCE_REFINEMENT',
   traces:checked,realSourceMutantsKilled:2,
