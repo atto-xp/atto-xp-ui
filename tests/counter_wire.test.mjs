@@ -96,3 +96,100 @@ test('non-enumerable wire operation entries and tuple operands are rejected',()=
   assert.throws(()=>encodeCounterOps([tuple]),/operation/);
   assert.deepEqual(encodeCounterOps([[1,1]]), Buffer.from([1,1,0,0,0]));
 });
+
+test('outer and nested proxy traps are rejected without any trap invocation',()=>{
+  for(const trap of ['get','ownKeys','getOwnPropertyDescriptor','getPrototypeOf']){
+    let hits=0;
+    const handler={
+      [trap](){hits++;throw new Error('UNTRUSTED_PROXY_TRAP_EXECUTED');}
+    };
+    const outer=new Proxy([[1,42]],handler);
+    const nested=new Proxy([1,42],handler);
+    assert.throws(()=>encodeCounterOps(outer),/operation/);
+    assert.throws(()=>encodeCounterOps([nested]),/operation must be/);
+    assert.equal(hits,0,'proxy '+trap+' triggered during validation');
+  }
+  for(const input of [
+    Proxy.revocable([[1,42]],{}),
+    Proxy.revocable([1,42],{})
+  ]) {
+    input.revoke();
+    if(input===undefined) throw Error('invalid test fixture');
+    // A revoked Proxy must fail closed without touching its properties.
+    assert.throws(()=>encodeCounterOps(input.proxy),/operation/);
+    assert.throws(()=>encodeCounterOps([input.proxy]),/operation must be/);
+  }
+});
+
+test('deterministic 256-seed bounded wire differential and last-op rollback corpus',()=>{
+  let state=0x9e3779b9;
+  const rnd=()=>{state^=state<<13;state^=state>>>17;state^=state<<5;return state>>>0;};
+  for(let seed=0;seed<256;seed++){
+    const len=1+(rnd()%256), ops=[];
+    let expected=0;
+    for(let i=0;i<len;i++){
+      const value=(rnd()%2001)-1000;
+      const op=1+(rnd()%3);
+      const operand=op===3?0:value;
+      ops.push([op,operand]);
+      if(op===1)expected+=operand;
+      else if(op===2)expected=operand;
+      else expected=0;
+    }
+    const model=new CounterWire();
+    const valid=encodeCounterOps(ops);
+    assert.equal(valid.byteLength,5*len);
+    assert.equal(model.submit(valid,0,1).value,expected);
+    const before=model.snapshot();
+    const invalid=Buffer.from(valid);
+    invalid[invalid.length-5]=255;
+    assert.throws(()=>model.submit(invalid,1,2),/unknown opcode/);
+    assert.deepEqual(model.snapshot(),before);
+    assert.throws(()=>model.submit(valid,1,1),/replayed request/);
+    assert.deepEqual(model.snapshot(),before);
+  }
+});
+
+test('counter wire rejects shadowed typed-array accessors without reading them',()=>{
+  const bytes=new Uint8Array(encodeCounterOps([[1,42]]));
+  let reads=0;
+  for(const key of ['byteLength','buffer','byteOffset',Symbol.iterator]){
+    Object.defineProperty(bytes,key,{configurable:true,get(){
+      reads++; throw Error('INTRINSIC_BYTE_ACCESSOR_BYPASSED');
+    }});
+  }
+  const model=new CounterWire();
+  assert.throws(()=>model.submit(bytes,0,1),/invalid byte/);
+  assert.equal(reads,0,'caller accessor ran during wire validation');
+  assert.equal(model.snapshot().revision,0);
+});
+
+test('counter wire rejects proxies and revoked buffers before property traps',()=>{
+  const data=encodeCounterOps([[1,42]]);
+  for(const trap of ['getPrototypeOf','get','getOwnPropertyDescriptor']){
+    let hits=0;
+    const proxy=new Proxy(new Uint8Array(data),{[trap](){hits++;throw Error('PROXY_BYTE_TRAP');}});
+    const m=new CounterWire();
+    assert.throws(()=>m.submit(proxy,0,1),/invalid byte/);
+    assert.equal(hits,0);
+    assert.equal(m.snapshot().revision,0);
+  }
+  const revoked=Proxy.revocable(new Uint8Array(data),{});
+  revoked.revoke();
+  assert.throws(()=>new CounterWire().submit(revoked.proxy,0,1),/invalid byte/);
+});
+
+test('rejects foreign typed-array kinds, subclasses and shared input storage',()=>{
+  const bytes=encodeCounterOps([[1,42]]);
+  assert.throws(()=>new CounterWire().submit(new Int8Array(bytes),0,1),/invalid byte/);
+  class GuestBytes extends Uint8Array {}
+  assert.throws(()=>new CounterWire().submit(new GuestBytes(bytes),0,1),/invalid byte/);
+  if(typeof SharedArrayBuffer!=='undefined'){
+    const mem=new SharedArrayBuffer(bytes.length);
+    new Uint8Array(mem).set(bytes);
+    assert.throws(()=>new CounterWire().submit(new Uint8Array(mem),0,1),/invalid byte/);
+  }
+  const padded=new Uint8Array(bytes.length+6);
+  padded.set(bytes,3);
+  assert.equal(new CounterWire().submit(padded.subarray(3,3+bytes.length),0,1).value,42);
+});
