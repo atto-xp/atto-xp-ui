@@ -25,6 +25,18 @@ entry:
   ret i64 %call
 }
 
+define i64 @probe_toggle() {
+entry:
+  %call = call i64 @__ores_module_1.toggle()
+  ret i64 %call
+}
+
+define i64 @probe_slider() {
+entry:
+  %call = call i64 @__ores_module_1.slider()
+  ret i64 %call
+}
+
 define i64 @probe_root_parent() {
 entry:
   %call = call i64 @__ores_module_1.root_parent()
@@ -72,19 +84,19 @@ entry:
   ret i64 4
 }
 
+define i64 @__ores_module_1.toggle() {
+entry:
+  ret i64 5
+}
+
+define i64 @__ores_module_1.slider() {
+entry:
+  ret i64 6
+}
+
 define i64 @__ores_module_1.root_parent() {
 entry:
-  %neg.checked = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 0, i64 1)
-  %neg.value = extractvalue { i64, i1 } %neg.checked, 0
-  %neg.overflow = extractvalue { i64, i1 } %neg.checked, 1
-  br i1 %neg.overflow, label %neg.trap, label %neg.ok
-
-neg.trap:                                         ; preds = %entry
-  call void @llvm.trap()
-  unreachable
-
-neg.ok:                                           ; preds = %entry
-  ret i64 %neg.value
+  ret i64 -1
 }
 
 define i64 @__ores_module_1.dec_len(i64 %v) {
