@@ -6,6 +6,10 @@ pub fnc probe_text(): int { return ui.text(); }
 pub fnc probe_button(): int { return ui.button(); }
 pub fnc probe_toggle(): int { return ui.toggle(); }
 pub fnc probe_slider(): int { return ui.slider(); }
+pub fnc probe_field(): int { return ui.field(); }
+pub fnc probe_field_byte(int field, int action): int { return ui.field_byte(field, action); }
+pub fnc probe_field_enter(int field): int { return ui.field_enter(field); }
+pub fnc probe_field_text(int field): int { return ui.field_text(field); }
 pub fnc probe_root_parent(): int { return ui.root_parent(); }
 pub fnc probe_dec_len(int v): int { return ui.dec_len(v); }
 pub fnc probe_dec_byte(int v, int pos): int { return ui.dec_byte(v, pos); }

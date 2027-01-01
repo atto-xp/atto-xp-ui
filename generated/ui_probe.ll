@@ -37,6 +37,42 @@ entry:
   ret i64 %call
 }
 
+define i64 @probe_field() {
+entry:
+  %call = call i64 @__ores_module_1.field()
+  ret i64 %call
+}
+
+define i64 @probe_field_byte(i64 %field, i64 %action) {
+entry:
+  %field.slot = alloca i64, align 8
+  store i64 %field, ptr %field.slot, align 4
+  %action.slot = alloca i64, align 8
+  store i64 %action, ptr %action.slot, align 4
+  %field.read = load i64, ptr %field.slot, align 4
+  %action.read = load i64, ptr %action.slot, align 4
+  %call = call i64 @__ores_module_1.field_byte(i64 %field.read, i64 %action.read)
+  ret i64 %call
+}
+
+define i64 @probe_field_enter(i64 %field) {
+entry:
+  %field.slot = alloca i64, align 8
+  store i64 %field, ptr %field.slot, align 4
+  %field.read = load i64, ptr %field.slot, align 4
+  %call = call i64 @__ores_module_1.field_enter(i64 %field.read)
+  ret i64 %call
+}
+
+define i64 @probe_field_text(i64 %field) {
+entry:
+  %field.slot = alloca i64, align 8
+  store i64 %field, ptr %field.slot, align 4
+  %field.read = load i64, ptr %field.slot, align 4
+  %call = call i64 @__ores_module_1.field_text(i64 %field.read)
+  ret i64 %call
+}
+
 define i64 @probe_root_parent() {
 entry:
   %call = call i64 @__ores_module_1.root_parent()
@@ -92,6 +128,128 @@ entry:
 define i64 @__ores_module_1.slider() {
 entry:
   ret i64 6
+}
+
+define i64 @__ores_module_1.field() {
+entry:
+  ret i64 7
+}
+
+define i64 @__ores_module_1.field_byte(i64 %field, i64 %action) {
+entry:
+  %field.slot = alloca i64, align 8
+  store i64 %field, ptr %field.slot, align 4
+  %action.slot = alloca i64, align 8
+  store i64 %action, ptr %action.slot, align 4
+  %return.snapshot.slot = alloca i64, align 8
+  %action.read = load i64, ptr %action.slot, align 4
+  %field.read = load i64, ptr %field.slot, align 4
+  %add.checked = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %field.read, i64 1)
+  %add.value = extractvalue { i64, i1 } %add.checked, 0
+  %add.overflow = extractvalue { i64, i1 } %add.checked, 1
+  br i1 %add.overflow, label %add.trap, label %add.ok
+
+exit.cleanup:                                     ; preds = %sub.ok18, %guard.return10, %guard.return
+  %return.snapshot = load i64, ptr %return.snapshot.slot, align 4
+  ret i64 %return.snapshot
+
+add.trap:                                         ; preds = %entry
+  call void @llvm.trap()
+  unreachable
+
+add.ok:                                           ; preds = %entry
+  %cmp.le.i1 = icmp sle i64 %action.read, %add.value
+  %cmp.bool = zext i1 %cmp.le.i1 to i64
+  %return.guard.cond.i1 = icmp ne i64 %cmp.bool, 0
+  br i1 %return.guard.cond.i1, label %guard.return, label %guard.next
+
+guard.return:                                     ; preds = %add.ok
+  store i64 0, ptr %return.snapshot.slot, align 4
+  br label %exit.cleanup
+
+guard.next:                                       ; preds = %add.ok
+  %action.read1 = load i64, ptr %action.slot, align 4
+  %field.read2 = load i64, ptr %field.slot, align 4
+  %add.checked3 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %field.read2, i64 256)
+  %add.value4 = extractvalue { i64, i1 } %add.checked3, 0
+  %add.overflow5 = extractvalue { i64, i1 } %add.checked3, 1
+  br i1 %add.overflow5, label %add.trap6, label %add.ok7
+
+add.trap6:                                        ; preds = %guard.next
+  call void @llvm.trap()
+  unreachable
+
+add.ok7:                                          ; preds = %guard.next
+  %cmp.gt.i1 = icmp sgt i64 %action.read1, %add.value4
+  %cmp.bool8 = zext i1 %cmp.gt.i1 to i64
+  %return.guard.cond.i19 = icmp ne i64 %cmp.bool8, 0
+  br i1 %return.guard.cond.i19, label %guard.return10, label %guard.next11
+
+guard.return10:                                   ; preds = %add.ok7
+  store i64 0, ptr %return.snapshot.slot, align 4
+  br label %exit.cleanup
+
+guard.next11:                                     ; preds = %add.ok7
+  %action.read12 = load i64, ptr %action.slot, align 4
+  %field.read13 = load i64, ptr %field.slot, align 4
+  %sub.checked = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %action.read12, i64 %field.read13)
+  %sub.value = extractvalue { i64, i1 } %sub.checked, 0
+  %sub.overflow = extractvalue { i64, i1 } %sub.checked, 1
+  br i1 %sub.overflow, label %sub.trap, label %sub.ok
+
+sub.trap:                                         ; preds = %guard.next11
+  call void @llvm.trap()
+  unreachable
+
+sub.ok:                                           ; preds = %guard.next11
+  %sub.checked14 = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %sub.value, i64 1)
+  %sub.value15 = extractvalue { i64, i1 } %sub.checked14, 0
+  %sub.overflow16 = extractvalue { i64, i1 } %sub.checked14, 1
+  br i1 %sub.overflow16, label %sub.trap17, label %sub.ok18
+
+sub.trap17:                                       ; preds = %sub.ok
+  call void @llvm.trap()
+  unreachable
+
+sub.ok18:                                         ; preds = %sub.ok
+  store i64 %sub.value15, ptr %return.snapshot.slot, align 4
+  br label %exit.cleanup
+}
+
+define i64 @__ores_module_1.field_enter(i64 %field) {
+entry:
+  %field.slot = alloca i64, align 8
+  store i64 %field, ptr %field.slot, align 4
+  %field.read = load i64, ptr %field.slot, align 4
+  %add.checked = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %field.read, i64 258)
+  %add.value = extractvalue { i64, i1 } %add.checked, 0
+  %add.overflow = extractvalue { i64, i1 } %add.checked, 1
+  br i1 %add.overflow, label %add.trap, label %add.ok
+
+add.trap:                                         ; preds = %entry
+  call void @llvm.trap()
+  unreachable
+
+add.ok:                                           ; preds = %entry
+  ret i64 %add.value
+}
+
+define i64 @__ores_module_1.field_text(i64 %field) {
+entry:
+  %field.slot = alloca i64, align 8
+  store i64 %field, ptr %field.slot, align 4
+  %field.read = load i64, ptr %field.slot, align 4
+  %sub.checked = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 0, i64 %field.read)
+  %sub.value = extractvalue { i64, i1 } %sub.checked, 0
+  %sub.overflow = extractvalue { i64, i1 } %sub.checked, 1
+  br i1 %sub.overflow, label %sub.trap, label %sub.ok
+
+sub.trap:                                         ; preds = %entry
+  call void @llvm.trap()
+  unreachable
+
+sub.ok:                                           ; preds = %entry
+  ret i64 %sub.value
 }
 
 define i64 @__ores_module_1.root_parent() {
@@ -545,13 +703,13 @@ add.ok:                                           ; preds = %sub.ok
 }
 
 ; Function Attrs: nocallback nofree nosync nounwind speculatable willreturn memory(none)
-declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64) #0
+declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64) #0
 
 ; Function Attrs: cold noreturn nounwind memory(inaccessiblemem: write)
 declare void @llvm.trap() #1
 
 ; Function Attrs: nocallback nofree nosync nounwind speculatable willreturn memory(none)
-declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64) #0
+declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64) #0
 
 ; Function Attrs: nocallback nofree nosync nounwind speculatable willreturn memory(none)
 declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64) #0
