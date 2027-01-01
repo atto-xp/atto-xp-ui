@@ -40,7 +40,10 @@ be called.
     rustc --edition=2021 -D warnings --test tools/atto_self_check.rs -o /tmp/atto_self_check_tests
     /tmp/atto_self_check_tests
     rustc --edition=2021 -D warnings tools/atto_self_check.rs -o /tmp/atto_self_check
-    /tmp/atto_self_check --all
+    /tmp/atto_self_check --all --except src/ui.atto
 
 It is a small evaluator written for these rules, because CI has no AttoLang compiler. It
 rejects syntax it does not know. It does not show that native code follows the rules.
+
+The file named with `--except` has no `self_check()`. Any other file without one fails, and so
+does an exception that is not needed.
