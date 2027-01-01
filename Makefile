@@ -1,6 +1,6 @@
 # `make regen` needs the compiler; `make test` only needs clang and the committed IR.
 CC ?= clang
-ROOTS := probe_column probe_row probe_text probe_button probe_toggle probe_slider probe_root_parent probe_dec_len probe_dec_byte
+ROOTS := probe_column probe_row probe_text probe_button probe_toggle probe_slider probe_field probe_field_byte probe_field_enter probe_field_text probe_root_parent probe_dec_len probe_dec_byte
 .PHONY: test regen clean
 test:
 	mkdir -p .build
