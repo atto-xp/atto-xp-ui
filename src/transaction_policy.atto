@@ -29,6 +29,15 @@ define module transaction_policy as
       !can_apply(true,true,true,false,4,4,16,1) &&
       !can_apply(true,true,true,true,3,4,16,1) &&
       !bounded_transaction(65537,1) &&
-      can_advance(2147483645) && !can_advance(2147483646);
+      can_advance(2147483645) && !can_advance(2147483646) &&
+      !can_apply(false,true,true,true,4,4,16,1) &&
+      !can_apply(true,true,false,true,4,4,16,1) &&
+      !can_apply(true,true,true,true,-1,-1,16,1) &&
+      !can_apply(true,true,true,true,4,4,0,1) &&
+      bounded_transaction(65536,256) &&
+      !bounded_transaction(0,1) &&
+      !bounded_transaction(1,0) &&
+      !bounded_transaction(1,257) &&
+      !can_advance(-1);
   }
 end
